@@ -115,13 +115,31 @@ def describe_params(row: Dict[str, Any], store=None) -> str:
     if kind == "open.url":
         return "网址 %s" % _short(p.get("url"), 32)
     if kind == "open.app":
-        return "程序 %s" % _short(p.get("app") or p.get("path"), 30)
+        return "程序 %s" % _short(p.get("target") or p.get("app") or p.get("path"), 30)
     if kind == "open.file":
-        return "文件 %s" % _short(p.get("path"), 30)
+        return "文件 %s" % _short(p.get("target") or p.get("path"), 30)
     if kind == "open.command":
         return "命令 %s" % _short(p.get("command"), 30)
     if kind == "open.explorer_select":
-        return "定位 %s" % _short(p.get("path"), 30)
+        return "定位 %s" % _short(p.get("target") or p.get("path"), 30)
+    if kind == "system.window_snap":
+        snap_names = {"left": "左半屏", "right": "右半屏", "top": "上半屏",
+                      "bottom": "下半屏", "center": "居中", "maximize": "最大化"}
+        return "分屏：%s" % snap_names.get(str(p.get("mode", "left")), str(p.get("mode", "")))
+    if kind == "system.window_opacity":
+        pct = p.get("percent")
+        return ("透明度 %s%%" % pct) if pct else "循环切换（100% / 85% / 70%）"
+    if kind == "system.send_hotkey":
+        return "快捷键 %s" % _short(p.get("combo"), 28)
+    if kind == "system.media_control":
+        media_names = {"play_pause": "播放/暂停", "next": "下一曲", "prev": "上一曲",
+                       "mute": "静音", "vol_up": "音量+", "vol_down": "音量-"}
+        return media_names.get(str(p.get("command", "play_pause")), str(p.get("command", "")))
+    if kind == "system.open_search":
+        return "模板 %s" % _short(p.get("template") or "Bing", 32)
+    if kind in ("clipboard.history", "clipboard.paste_plain", "screen.pin", "screen.color_picker",
+                "system.window_topmost", "system.quick_calc", "system.toggle_theme"):
+        return ""
     if kind == "clipboard.processor":
         pid = str(p.get("processor") or "")
         name = processor_label(pid) or pid or "（未选处理器）"

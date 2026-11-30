@@ -79,6 +79,8 @@ VK = {
     "semicolon": 0xBA, "equals": 0xBB, "comma": 0xBC, "minus": 0xBD,
     "period": 0xBE, "slash": 0xBF, "backtick": 0xC0,
     "lbracket": 0xDB, "backslash": 0xDC, "rbracket": 0xDD, "quote": 0xDE,
+    "volume_mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF,
+    "media_next": 0xB0, "media_prev": 0xB1, "media_stop": 0xB2, "media_play_pause": 0xB3,
 }
 for _i in range(1, 25):
     VK["f%d" % _i] = 0x6F + _i
@@ -92,8 +94,16 @@ MODIFIERS = ("ctrl", "alt", "shift", "win")
 
 # ------------------------------------------------------------------ 窗口
 GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_LAYERED = 0x00080000
+
+HWND_TOPMOST = ctypes.c_void_p(-1)
+HWND_NOTOPMOST = ctypes.c_void_p(-2)
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
+LWA_ALPHA = 0x00000002
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
@@ -226,6 +236,16 @@ user32.ShowWindow = _decl(user32, "ShowWindow", wintypes.BOOL, HWND, ctypes.c_in
 user32.BringWindowToTop = _decl(user32, "BringWindowToTop", wintypes.BOOL, HWND)
 user32.GetWindowLongW = _decl(user32, "GetWindowLongW", LONG_PTR, HWND, ctypes.c_int)
 user32.SetWindowLongW = _decl(user32, "SetWindowLongW", LONG_PTR, HWND, ctypes.c_int, LONG_PTR)
+user32.SetWindowPos = _decl(user32, "SetWindowPos", wintypes.BOOL,
+                            HWND, HWND, ctypes.c_int, ctypes.c_int,
+                            ctypes.c_int, ctypes.c_int, wintypes.UINT)
+user32.MoveWindow = _decl(user32, "MoveWindow", wintypes.BOOL,
+                          HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.BOOL)
+user32.SetLayeredWindowAttributes = _decl(user32, "SetLayeredWindowAttributes", wintypes.BOOL,
+                                          HWND, wintypes.COLORREF, ctypes.c_ubyte, wintypes.DWORD)
+user32.GetLayeredWindowAttributes = _decl(user32, "GetLayeredWindowAttributes", wintypes.BOOL,
+                                          HWND, ctypes.POINTER(wintypes.COLORREF),
+                                          ctypes.POINTER(ctypes.c_ubyte), ctypes.POINTER(wintypes.DWORD))
 user32.GetWindow = _decl(user32, "GetWindow", HWND, HWND, wintypes.UINT)
 # GetWindow 的 uCmd 参数（WinUser.h GW_*）
 GW_HWNDNEXT = 2
@@ -250,6 +270,7 @@ user32.SetClipboardData = _decl(user32, "SetClipboardData", HANDLE, wintypes.UIN
 user32.GetClipboardSequenceNumber = _decl(user32, 'GetClipboardSequenceNumber', wintypes.DWORD)
 user32.IsClipboardFormatAvailable = _decl(user32, "IsClipboardFormatAvailable", wintypes.BOOL, wintypes.UINT)
 user32.CountClipboardFormats = _decl(user32, "CountClipboardFormats", wintypes.UINT)
+user32.RegisterClipboardFormatW = _decl(user32, "RegisterClipboardFormatW", wintypes.UINT, wintypes.LPCWSTR)
 
 user32.GetDC = _decl(user32, "GetDC", HDC, HWND)
 user32.GetWindowDC = _decl(user32, "GetWindowDC", HDC, HWND)

@@ -35,15 +35,17 @@ class CaptureOverlay(QWidget):
 
     done = Signal(str)
     answer_ready = Signal(str, str, str)
+    pin_ready = Signal(object, object)   # (QImage, QPoint)
     delivery_finished = Signal()
 
     def __init__(self, service, auto_ocr: bool, copy_image: bool,
-                 ask_question: bool = True) -> None:
+                 ask_question: bool = True, pin_only: bool = False) -> None:
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self._service = service
         self._auto_ocr = bool(auto_ocr)
         self._copy_image = bool(copy_image)
         self._ask_question = bool(ask_question)
+        self._pin_only = bool(pin_only)
         self._origin: QPoint | None = None
         self._cur: QPoint | None = None
         self._phase = "selecting"
@@ -133,6 +135,19 @@ class CaptureOverlay(QWidget):
                 max(1, int(r.width() * self._scale_x)),
                 max(1, int(r.height() * self._scale_y)))
         crop = gdi.crop_capture(self._cap, *phys)
+        if self._pin_only:
+            pinned_img = QImage(
+                crop.bgra, crop.width, crop.height, crop.width * 4, QImage.Format_RGB32
+            ).copy()
+            pos = self._selection_global.topLeft()
+            self._close_quietly(delete_later=False)
+            self._cap = None
+            self._img = QImage()
+            focus.restore()
+            self.pin_ready.emit(pinned_img, pos)
+            self.done.emit("已生成置顶屏幕贴图（滚轮缩放，双击/Esc 关闭）")
+            self.delivery_finished.emit()
+            return
         # Keep this QObject alive while the worker uses it to deliver OCR and
         # answer signals. Deleting it here silently drops those queued results.
         self._close_quietly(delete_later=False)
@@ -241,9 +256,16 @@ class CaptureOverlay(QWidget):
             p.drawImage(self.rect(), self._img)
             p.fillRect(self.rect(), QColor(0, 0, 0, 90))
             if self._origin is None or self._cur is None:
-                p.fillRect(18, 18, 280, 32, QColor(15, 23, 42, 220))
-                p.setPen(QColor("#ffffff"))
-                p.drawText(28, 40, "拖动鼠标框选 · Esc / 右键取消")
+                p.setRenderHint(QPainter.Antialiasing, True)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(15, 23, 42, 225))
+                p.drawRoundedRect(18, 18, 310, 34, 10, 10)
+                p.setPen(QColor("#f8fafc"))
+                hint_txt = (
+                    "拖动框选屏幕贴图区域 · Esc / 右键取消"
+                    if self._pin_only else "拖动鼠标框选截图 · Esc / 右键取消"
+                )
+                p.drawText(30, 40, hint_txt)
                 return
             r = QRect(self._origin, self._cur).normalized().intersected(self.rect())
             src = QRectF(r.x() * self._scale_x, r.y() * self._scale_y,

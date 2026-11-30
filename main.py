@@ -145,7 +145,6 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     from easy_tools.ui.theme import apply_application_theme
-    apply_application_theme(app)
     app.setApplicationName("Easy-Tools")
     app.setApplicationDisplayName("Easy-Tools")
     app.setApplicationVersion(__version__)
@@ -154,27 +153,62 @@ def main() -> int:
 
     service = AppService.instance()
     service.store.reload()
+    apply_application_theme(app, service.store.section("panel", {}).get("theme", "light"))
     capture_privacy = CapturePrivacyFilter(app, service.store)
 
     panel = ActionPanel(service)
     bridge = PanelBridge(panel)
     app.installEventFilter(OutsideClickFilter(panel))
 
-    state = {"qa_dialogs": []}
+    state = {"qa_dialogs": [], "pins": [], "color_pickers": []}
     from easy_tools.ui.reminders_page import ReminderInbox
     reminder_inbox = ReminderInbox(app)
     from easy_tools.ui.notifications import ProtectedNotice
     protected_notice = ProtectedNotice(app)
+    from easy_tools.ui.clipboard_popup import ClipboardHistoryPopup
+    clipboard_popup = ClipboardHistoryPopup(service.clipboard_history, service.store)
     from easy_tools.ui.window_presenter import SettingsPresenter
     settings_presenter = SettingsPresenter(lambda: SettingsWindow(service), service.store,
                                           before_show=panel.close_panel, parent=app)
     bridge.request_settings.connect(settings_presenter.show, Qt.QueuedConnection)
 
+    def open_update_page() -> None:
+        settings_presenter.show()
+
+        def select_update_page() -> None:
+            window = settings_presenter._window
+            if window is not None:
+                if not window.tabs.select_by_title("软件更新"):
+                    window.tabs.setCurrentIndex(0)
+                window.update_page.check()
+
+        QTimer.singleShot(0, select_update_page)
+
+    bridge.request_update_page.connect(open_update_page, Qt.QueuedConnection)
+
     def show_settings() -> None:
         # Actions run on workers; only the QObject receiver touches widgets.
         bridge.request_settings.emit()
 
+    def do_toggle_theme() -> None:
+        panel_cfg = service.store.section("panel", {}) or {}
+        cur = str(panel_cfg.get("theme") or "light").lower()
+        nxt = "dark" if cur != "dark" else "light"
+        panel_cfg["theme"] = nxt
+        service.store.patch("panel", panel_cfg)
+        apply_application_theme(app, nxt)
+        panel.apply_config()
+        win = settings_presenter._window
+        if win is not None:
+            win.apply_theme(nxt)
+
+    bridge.request_toggle_theme.connect(do_toggle_theme, Qt.QueuedConnection)
+    bridge.request_clipboard_history.connect(clipboard_popup.open_popup, Qt.QueuedConnection)
+
     panel.settings_requested.connect(show_settings)
+    panel.clipboard_requested.connect(clipboard_popup.open_popup)
+    panel.update_requested.connect(open_update_page)
+    panel.theme_toggle_requested.connect(do_toggle_theme)
 
     def show_panel(x: int = -1, y: int = -1) -> None:
         if x < 0:
@@ -290,16 +324,67 @@ def main() -> int:
         state["model_busy"] = False
         show_question_answer(text, answer, sources)
 
+    def show_pinned_image(image, pos) -> None:
+        from easy_tools.ui.pin_window import PinnedImageWindow
+        pin = PinnedImageWindow(image, pos)
+        state["pins"].append(pin)
+        pin.destroyed.connect(lambda *_: state["pins"].remove(pin) if pin in state["pins"] else None)
+
+        def _ocr_pin(qimg) -> None:
+            from easy_tools.win32.gdi import Capture
+            from PySide6.QtGui import QImage
+            conv = qimg.convertToFormat(QImage.Format_ARGB32)
+            raw = bytes(conv.constBits())
+            cap = Capture(width=conv.width(), height=conv.height(), bgra=raw)
+
+            def _worker() -> None:
+                text = service.ocr.recognize_capture(cap)
+                if text:
+                    from easy_tools.win32 import clipboard as _clip
+                    _clip.set_text(text)
+                    bridge.model_answer_ready.emit(text, text, "贴图本机 OCR 提取完成并已复制到剪贴板。")
+                else:
+                    bridge.model_answer_ready.emit("", "贴图 OCR 未识别到文字。", "")
+
+            import threading
+            threading.Thread(target=_worker, name="pin-ocr", daemon=True).start()
+
+        pin.ocr_requested.connect(_ocr_pin)
+        pin.show()
+        pin.raise_()
+
+    def launch_color_picker() -> None:
+        panel.close_panel()
+        try:
+            from easy_tools.ui.color_picker import ColorPickerOverlay
+            picker = ColorPickerOverlay()
+            state["color_pickers"].append(picker)
+            picker.destroyed.connect(
+                lambda *_: state["color_pickers"].remove(picker) if picker in state["color_pickers"] else None
+            )
+            picker.picked.connect(lambda val: notify("info", f"已取色并复制：{val}"))
+            picker.start()
+        except Exception as exc:
+            notify("warning", f"屏幕取色启动失败：{exc}")
+
     capture_controller = CaptureController(service, before_capture=panel.close_panel, parent=app)
     bridge.request_capture.connect(capture_controller.start, Qt.QueuedConnection)
+    bridge.request_pin_capture.connect(capture_controller.start_pin, Qt.QueuedConnection)
+    bridge.request_color_picker.connect(launch_color_picker, Qt.QueuedConnection)
     capture_controller.answer_at.connect(show_question_answer)
+    capture_controller.pin_ready.connect(show_pinned_image)
     capture_controller.done.connect(lambda message: notify("info", message))
     bridge.request_model_question.connect(start_model_question, Qt.QueuedConnection)
     bridge.model_answer_ready.connect(finish_model_question, Qt.QueuedConnection)
+    clipboard_popup.ask_requested.connect(lambda txt: bridge.request_model_question.emit(str(txt), False))
 
     service.bind_ui(open_settings=show_settings, show_panel=show_panel,
                     toggle_panel=toggle_panel, outside_click=outside_click, notify=notify,
                     start_capture=start_capture,
+                    start_pin_capture=lambda: bridge.request_pin_capture.emit(),
+                    start_color_picker=lambda: bridge.request_color_picker.emit(),
+                    open_clipboard_history=lambda: bridge.request_clipboard_history.emit(),
+                    toggle_theme=lambda: bridge.request_toggle_theme.emit(),
                     remind=reminder_inbox.requested.emit,
                     ask_question=lambda text, is_ocr:
                         bridge.request_model_question.emit(str(text), bool(is_ocr)))
@@ -334,17 +419,18 @@ def main() -> int:
     menu = QMenu()
     a_panel = menu.addAction("显示动作面板")
     a_panel.triggered.connect(lambda: show_panel())
+    a_clip = menu.addAction("剪贴板历史（纯内存）")
+    a_clip.triggered.connect(clipboard_popup.open_popup)
+    a_pin = menu.addAction("屏幕截图贴图")
+    a_pin.triggered.connect(lambda: bridge.request_pin_capture.emit())
+    a_color = menu.addAction("屏幕吸管取色")
+    a_color.triggered.connect(lambda: bridge.request_color_picker.emit())
+    menu.addSeparator()
     a_settings = menu.addAction("配置中心")
     a_settings.triggered.connect(show_settings)
+    a_theme = menu.addAction("切换深色/浅色主题")
+    a_theme.triggered.connect(do_toggle_theme)
     a_update = menu.addAction("检查灰度更新")
-    def open_update_page() -> None:
-        settings_presenter.show()
-        def select_update_page() -> None:
-            window = settings_presenter._window
-            if window is not None:
-                window.tabs.setCurrentIndex(0)
-                window.update_page.check()
-        QTimer.singleShot(0, select_update_page)
     a_update.triggered.connect(open_update_page)
     a_reload = menu.addAction("重载配置")
     a_reload.triggered.connect(settings_presenter.reload_config)
@@ -354,12 +440,14 @@ def main() -> int:
     a_quit = menu.addAction("退出 Easy-Tools")
     a_quit.triggered.connect(app.quit)
     menu.addSeparator()
-    a_about = menu.addAction("关于")
+    a_about = menu.addAction("关于 Easy-Tools")
     a_about.triggered.connect(
         lambda: QMessageBox.about(None, "关于 Easy-Tools",
-                                  "Easy-Tools %s\n\n全局动作面板 · 托盘常驻\n"
-                                  "作者：clb <lamthebest@foxmail.com>\n"
-                                  "问题反馈：https://github.com/FortC/Easy-Tools/issues\n"
+                                  "Easy-Tools v%s\n\n"
+                                  "隐私优先的 Windows 桌面效率工具\n"
+                                  "作者：Caoyuhao <1245507952@qq.com>\n"
+                                  "个人主页：https://www.clblog.online\n"
+                                  "仓库与反馈：https://github.com/FortC/Easy-Tools/issues\n"
                                   "日志：%s" % (__version__, log_path())))
     tray.setContextMenu(menu)
     tray.activated.connect(
@@ -381,6 +469,7 @@ def main() -> int:
         log.info("正在退出：停止钩子与后台线程")
         service.stop()
         tray.hide()
+        clipboard_popup.shutdown()
         capture_privacy.close()
         # Dispose Python-overridden widgets before QApplication / interpreter teardown.
         for window in app.topLevelWidgets():
@@ -389,9 +478,39 @@ def main() -> int:
         app.sendPostedEvents(None, QEvent.DeferredDelete)
         guard.release()
 
+    def silent_update_check() -> None:
+        """启动后延迟静默检查灰度更新（隐私模式下绝不弹托盘气泡，仅在面板显示徽章）。"""
+        from easy_tools.core.paths import is_frozen
+        upd_cfg = service.store.section("updates", {}) or {}
+        if not is_frozen() or not upd_cfg.get("auto_check", True):
+            return
+        channel = str(upd_cfg.get("channel") or "stable")
+
+        def _work(_cancel):
+            from easy_tools.core.update_client import check_update
+            return check_update(__version__, channel=channel)
+
+        def _done(result, error) -> None:
+            if error or not isinstance(result, dict):
+                return
+            if result.get("status") == "available":
+                manifest = result.get("manifest") or {}
+                service.available_update = {
+                    "version": manifest.get("version"),
+                    "rollout_percent": manifest.get("rollout_percent", 100),
+                    "channel": channel,
+                }
+                log.info("静默灰度检查命中新版本：v%s（%s 通道）", manifest.get("version"), channel)
+                if notifications_allowed(service.store.get()):
+                    notify("info", f"发现 Easy-Tools 新版本 v{manifest.get('version')}，可在托盘「检查灰度更新」一键升级")
+
+        from easy_tools.ui.task_bridge import submit_task
+        submit_task(service.tasks, "静默检查灰度更新", _work, _done, key="silent-update-check")
+
     app.aboutToQuit.connect(shutdown)
     QTimer.singleShot(1200, lambda: tray.setToolTip(
         "Easy-Tools %s · %s" % (__version__, service.status_text())))
+    QTimer.singleShot(15000, silent_update_check)
     return app.exec()
 
 

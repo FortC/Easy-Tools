@@ -45,6 +45,13 @@ class TestPanel(unittest.TestCase):
         from easy_tools.ui.panel import ActionPanel
         cls.panel = ActionPanel(cls.service)
 
+    @classmethod
+    def tearDownClass(cls):
+        cls.panel.hide()
+        cls.panel.close()
+        cls.panel.deleteLater()
+        _app.processEvents()
+
     def test_panel_renders_cells(self):
         self.panel.open_at(300, 300)
         self.assertTrue(self.panel.isVisible())
@@ -110,19 +117,22 @@ class TestPanel(unittest.TestCase):
         act = next(a for a in self.service.store.section("actions", [])
                         if a.get("zone") == "context")
         try:
-            store.patch("rules", [{"id": "rule.test", "name": "冒烟规则",
-                                    "match": "any", "processes": ["*"],
-                                    "action_ids": [act["id"]], "order": 1}])
-            groups = self.service.context_groups()
-            self.assertIn("冒烟规则", groups)
-            self.assertEqual(groups["冒烟规则"][0].zone, "context")
-            # 服务层返回裸规则名；"▸ " 前缀由面板渲染层添加。两层各锁各的契约。
-            snap = self.service.panel_snapshot()
-            self.assertIn("冒烟规则", snap["context"])
-            self.panel.open_at(400, 400)
-            rendered = [g for g in self.panel._collect()]
-            self.assertIn("▸ 冒烟规则", rendered)
-            self.assertTrue(any(i.zone == "context" for i in self.panel._items))
+            from easy_tools.win32.window import WindowInfo
+            fake_fg = WindowInfo(hwnd=12345, title="Smoke Target", process="notepad.exe", visible=True)
+            with patch("easy_tools.core.context.w32.get_foreground", return_value=fake_fg):
+                store.patch("rules", [{"id": "rule.test", "name": "冒烟规则",
+                                        "match": "any", "processes": ["*"],
+                                        "action_ids": [act["id"]], "order": 1}])
+                groups = self.service.context_groups()
+                self.assertIn("冒烟规则", groups)
+                self.assertEqual(groups["冒烟规则"][0].zone, "context")
+                # 服务层返回裸规则名；"▸ " 前缀由面板渲染层添加。两层各锁各的契约。
+                snap = self.service.panel_snapshot()
+                self.assertIn("冒烟规则", snap["context"])
+                self.panel.open_at(400, 400)
+                rendered = [g for g in self.panel._collect()]
+                self.assertIn("▸ 冒烟规则", rendered)
+                self.assertTrue(any(i.zone == "context" for i in self.panel._items))
         finally:
             store.patch("rules", saved)
 
@@ -149,6 +159,13 @@ class TestSettingsWindow(unittest.TestCase):
         cls.service = AppService(ConfigStore.instance())
         from easy_tools.ui.settings import SettingsWindow
         cls.win = SettingsWindow(cls.service)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.win.hide()
+        cls.win.close()
+        cls.win.deleteLater()
+        _app.processEvents()
 
     def test_tabs_present(self):
         titles = [self.win.tabs.tabText(i) for i in range(self.win.tabs.count())]

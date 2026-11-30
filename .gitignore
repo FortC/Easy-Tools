@@ -25,6 +25,9 @@ __pycache__/
 # Download the model described in models/MODEL-NOTICE.txt before packaging.
 /models/*.gguf
 
-# Local project planning state
+# Local project planning state and release scratch
 /KANBAN.json
+/.dsh-scratch/
+/release-artifacts/
+.easy-publish.json
 *.log

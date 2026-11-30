@@ -180,6 +180,102 @@ def restore(hwnd: int) -> bool:
     return bool(user32.ShowWindow(hwnd, api.SW_RESTORE))
 
 
+def maximize(hwnd: int) -> bool:
+    return bool(user32.ShowWindow(hwnd, api.SW_SHOWMAXIMIZED))
+
+
+def is_topmost(hwnd: int) -> bool:
+    if not hwnd:
+        return False
+    ex = int(user32.GetWindowLongW(hwnd, api.GWL_EXSTYLE))
+    return bool(ex & api.WS_EX_TOPMOST)
+
+
+def toggle_topmost(hwnd: int) -> Tuple[bool, bool]:
+    """切换窗口置顶状态，返回 (是否成功, 切换后是否置顶)。"""
+    if not hwnd:
+        return False, False
+    want_top = not is_topmost(hwnd)
+    insert_after = api.HWND_TOPMOST if want_top else api.HWND_NOTOPMOST
+    ok = bool(user32.SetWindowPos(
+        hwnd, insert_after, 0, 0, 0, 0,
+        api.SWP_NOMOVE | api.SWP_NOSIZE | api.SWP_NOACTIVATE,
+    ))
+    return ok, (want_top if ok else not want_top)
+
+
+def get_window_opacity(hwnd: int) -> int:
+    """获取窗口不透明度百分比（20~100）。"""
+    if not hwnd:
+        return 100
+    ex = int(user32.GetWindowLongW(hwnd, api.GWL_EXSTYLE))
+    if not (ex & api.WS_EX_LAYERED):
+        return 100
+    key = ctypes.c_ulong(0)
+    alpha = ctypes.c_ubyte(255)
+    flags = ctypes.c_ulong(0)
+    if user32.GetLayeredWindowAttributes(hwnd, ctypes.byref(key), ctypes.byref(alpha), ctypes.byref(flags)):
+        if flags.value & api.LWA_ALPHA:
+            return max(20, min(100, round(alpha.value * 100 / 255)))
+    return 100
+
+
+def set_window_opacity(hwnd: int, percent: int) -> bool:
+    """设置目标窗口不透明度（25~100%）。"""
+    if not hwnd:
+        return False
+    pct = max(25, min(100, int(percent)))
+    ex = int(user32.GetWindowLongW(hwnd, api.GWL_EXSTYLE))
+    if pct >= 100:
+        if ex & api.WS_EX_LAYERED:
+            user32.SetLayeredWindowAttributes(hwnd, 0, 255, api.LWA_ALPHA)
+            user32.SetWindowLongW(hwnd, api.GWL_EXSTYLE, ex & ~api.WS_EX_LAYERED)
+        return True
+    if not (ex & api.WS_EX_LAYERED):
+        user32.SetWindowLongW(hwnd, api.GWL_EXSTYLE, ex | api.WS_EX_LAYERED)
+    alpha = max(64, min(255, round(pct * 255 / 100)))
+    return bool(user32.SetLayeredWindowAttributes(hwnd, 0, alpha, api.LWA_ALPHA))
+
+
+def snap_window(hwnd: int, mode: str) -> bool:
+    """按触发显示器工作区对窗口执行分屏/居中/最大化。"""
+    if not hwnd:
+        return False
+    m = (mode or "left").strip().lower()
+    if m == "maximize":
+        return maximize(hwnd)
+    r = api.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(r)):
+        return False
+    cx = (r.left + r.right) // 2
+    cy = (r.top + r.bottom) // 2
+    try:
+        wl, wt, ww, wh = monitor_work_area_at(cx, cy)
+    except Exception:
+        wl, wt, ww, wh = virtual_screen()
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, api.SW_RESTORE)
+    else:
+        user32.ShowWindow(hwnd, api.SW_RESTORE)
+    if m == "left":
+        x, y, w, h = wl, wt, ww // 2, wh
+    elif m == "right":
+        x, y, w, h = wl + ww // 2, wt, ww - ww // 2, wh
+    elif m == "top":
+        x, y, w, h = wl, wt, ww, wh // 2
+    elif m == "bottom":
+        x, y, w, h = wl, wt + wh // 2, ww, wh - wh // 2
+    elif m == "center":
+        cur_w = max(480, min(int(ww * 0.78), r.right - r.left))
+        cur_h = max(360, min(int(wh * 0.82), r.bottom - r.top))
+        x = wl + (ww - cur_w) // 2
+        y = wt + (wh - cur_h) // 2
+        w, h = cur_w, cur_h
+    else:
+        return False
+    return bool(user32.MoveWindow(hwnd, int(x), int(y), int(w), int(h), True))
+
+
 def next_visible_window(hwnd: int) -> Optional[int]:
     """沿 Z 序向后找第一个可见且不属于本程序的顶层窗口。
 

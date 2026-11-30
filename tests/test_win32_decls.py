@@ -27,6 +27,8 @@ EXPECTED_ARITY = {
     "IsIconic": 1, "GetWindowRect": 2, "GetClientRect": 2, "ClientToScreen": 2,
     "ScreenToClient": 2, "SetForegroundWindow": 1, "ShowWindow": 2,
     "BringWindowToTop": 1, "GetWindowLongW": 2, "SetWindowLongW": 3,
+    "SetWindowPos": 7, "MoveWindow": 6,
+    "SetLayeredWindowAttributes": 4, "GetLayeredWindowAttributes": 4,
     "GetWindow": 2, "GetAncestor": 2, "GetCursorPos": 1,
     # user32 —— 输入与屏幕
     "SendInput": 3, "GetSystemMetrics": 1, "MapVirtualKeyW": 2,
@@ -35,6 +37,7 @@ EXPECTED_ARITY = {
     "OpenClipboard": 1, "CloseClipboard": 0, "EmptyClipboard": 0,
     "GetClipboardData": 1, "SetClipboardData": 2,
     "IsClipboardFormatAvailable": 1, "CountClipboardFormats": 0,
+    "RegisterClipboardFormatW": 1,
     # user32 —— DC 与截图
     "GetDC": 1, "GetWindowDC": 1, "ReleaseDC": 2, "PrintWindow": 3,
     # kernel32

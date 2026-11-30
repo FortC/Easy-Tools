@@ -147,3 +147,63 @@ def has_non_text_formats() -> bool:
         return user32.CountClipboardFormats() > 0
     finally:
         user32.CloseClipboard()
+
+
+def sequence_number() -> int:
+    """读取 Windows 系统剪贴板序列号（无须 OpenClipboard，零锁竞争）。"""
+    try:
+        return int(user32.GetClipboardSequenceNumber())
+    except Exception:
+        return 0
+
+
+_PRIVACY_FORMAT_IDS: dict[str, int] = {}
+
+
+def _privacy_format_id(name: str) -> int:
+    fid = _PRIVACY_FORMAT_IDS.get(name)
+    if fid is None:
+        try:
+            fid = int(user32.RegisterClipboardFormatW(name))
+        except Exception:
+            fid = 0
+        _PRIVACY_FORMAT_IDS[name] = fid
+    return fid
+
+
+def is_sensitive_format() -> bool:
+    """检查当前剪贴板是否带有 Windows 密码管理器/敏感隐私排除标记。
+
+    遵循微软官方文档的剪贴板隐私格式约定：
+    - ExcludeClipboardContentFromMonitorProcessing：禁止剪贴板监控/历史记录
+    - Clipboard Viewer Ignore：常见密码管理器（KeePass 等）忽略标记
+    - CanIncludeInClipboardHistory：若存在且 DWORD == 0，表示禁止收录历史
+    """
+    exclude_id = _privacy_format_id("ExcludeClipboardContentFromMonitorProcessing")
+    ignore_id = _privacy_format_id("Clipboard Viewer Ignore")
+    if exclude_id and user32.IsClipboardFormatAvailable(exclude_id):
+        return True
+    if ignore_id and user32.IsClipboardFormatAvailable(ignore_id):
+        return True
+    can_inc = _privacy_format_id("CanIncludeInClipboardHistory")
+    if can_inc and user32.IsClipboardFormatAvailable(can_inc):
+        try:
+            _open(retries=2)
+        except ClipboardBusy:
+            return True
+        try:
+            h = user32.GetClipboardData(can_inc)
+            if h:
+                addr = kernel32.GlobalLock(h)
+                if addr:
+                    try:
+                        val = ctypes.c_uint32.from_address(addr).value
+                        if val == 0:
+                            return True
+                    finally:
+                        kernel32.GlobalUnlock(h)
+        except Exception:
+            return True
+        finally:
+            user32.CloseClipboard()
+    return False

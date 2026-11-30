@@ -29,6 +29,8 @@ from .question_bank import (QuestionAnswerService, verified_bank_answer,
                             strip_choice_labels)
 from .ccswitch import CCSwitchModel
 from .builtin_model import BuiltinModel
+from .clipboard_history import ClipboardHistoryService
+from .fuzzy import fuzzy_score
 from .tasks import TaskManager
 
 log = get_logger("app")
@@ -42,12 +44,17 @@ class PanelItem:
     group: str
     zone: str            # public / context
     source: str          # 触发它的规则名，公共区为空
+    favorite: bool = False
+    kind: str = ""
 
-    def matches(self, keyword: str) -> bool:
+    def match_score(self, keyword: str) -> int:
         k = (keyword or "").strip().lower()
         if not k:
-            return True
-        return k in self.name.lower() or k in self.group.lower()
+            return 1
+        return fuzzy_score(k, self.name, self.group, self.source)
+
+    def matches(self, keyword: str) -> bool:
+        return self.match_score(keyword) > 0
 
 
 class AppService:
@@ -62,6 +69,7 @@ class AppService:
         self.question_answer = QuestionAnswerService(self.store)
         self.ccswitch_model = CCSwitchModel()
         self.builtin_model = BuiltinModel()
+        self.clipboard_history = ClipboardHistoryService(self.store)
         self.runner = ChainRunner(self.store)
         self.tasks = TaskManager()
         self.hooks: Optional[HookManager] = None
@@ -69,6 +77,7 @@ class AppService:
         self._last_window = (0, 0)
         self._watch_stop = threading.Event()
         self._watcher: Optional[threading.Thread] = None
+        self.available_update: Optional[dict] = None
 
     @classmethod
     def instance(cls) -> "AppService":
@@ -91,6 +100,10 @@ class AppService:
             notify=self._ui_callbacks.get("notify"),
             start_capture=self._ui_callbacks.get("start_capture"),
             ask_question=self._ui_callbacks.get("ask_question"),
+            open_clipboard_history=self._ui_callbacks.get("open_clipboard_history"),
+            start_pin_capture=self._ui_callbacks.get("start_pin_capture"),
+            start_color_picker=self._ui_callbacks.get("start_color_picker"),
+            toggle_theme=self._ui_callbacks.get("toggle_theme"),
         )
 
     # ------------------------------------------------------------ 启动/停止
@@ -108,6 +121,7 @@ class AppService:
             )
         status = self.hooks.start()
         self.ocr.start_worker()
+        self.clipboard_history.start()
         self._start_window_watcher()
         log.info("钩子状态：%s", status)
         from .reminders import ReminderScheduler
@@ -120,6 +134,7 @@ class AppService:
         self.tasks.shutdown()
         if getattr(self, 'scheduler', None):
             self.scheduler.stop()
+        self.clipboard_history.stop()
         self.ocr.stop_worker()
         watcher = self._watcher
         if watcher and watcher is not threading.current_thread():
@@ -199,6 +214,14 @@ class AppService:
             if show:
                 x, y = w32.cursor_pos()
                 show(x, y)
+        elif name == "clipboard_history":
+            cb = self._ui_callbacks.get("open_clipboard_history")
+            if cb:
+                cb()
+        elif name == "capture":
+            cb = self._ui_callbacks.get("start_capture")
+            if cb:
+                cb(True, True, True)
 
     def _start_window_watcher(self) -> None:
         """轮询前台窗口变化：驱动 L2 OCR 防抖刷新与 window_switch 触发器。"""
@@ -237,25 +260,65 @@ class AppService:
             self.run_chain_definition(chain)
 
     # ------------------------------------------------------------ 面板数据
+    def favorite_ids(self) -> set[str]:
+        raw = self.store.section("panel", {}).get("favorites") or []
+        return {str(x) for x in raw if str(x).strip()}
+
+    def toggle_favorite(self, action_id: str) -> bool:
+        """置顶/取消置顶常用动作，立即写回配置并生效。"""
+        aid = str(action_id or "").strip()
+        if not aid:
+            return False
+        now_fav = False
+
+        def _mut(cfg):
+            nonlocal now_fav
+            panel = cfg.setdefault("panel", {})
+            favs = [str(x) for x in (panel.get("favorites") or []) if str(x).strip()]
+            if aid in favs:
+                favs.remove(aid)
+                now_fav = False
+            else:
+                favs.insert(0, aid)
+                now_fav = True
+            panel["favorites"] = favs
+
+        self.store.mutate(_mut)
+        return now_fav
+
     def public_groups(self) -> Dict[str, List[PanelItem]]:
         cfg = self.store.get()
+        favs = self.favorite_ids()
         out: Dict[str, List[PanelItem]] = {}
+        fav_items: List[PanelItem] = []
         for a in sorted(cfg.get("actions", []), key=lambda a: a.get("order", 100)):
             if a.get("zone", "public") != "public":
                 continue
-            out.setdefault(a.get("group", "未分组"), []).append(PanelItem(
-                action_id=a.get("id", ""), name=a.get("name", ""), icon=a.get("icon", "star"),
-                group=a.get("group", "未分组"), zone="public", source=""))
+            aid = a.get("id", "")
+            is_fav = aid in favs
+            item = PanelItem(
+                action_id=aid, name=a.get("name", ""), icon=a.get("icon", "star"),
+                group=a.get("group", "未分组"), zone="public", source="",
+                favorite=is_fav, kind=a.get("kind", ""))
+            out.setdefault(item.group, []).append(item)
+            if is_fav:
+                fav_items.append(item)
+        if fav_items:
+            ordered = {"常用置顶": fav_items}
+            ordered.update(out)
+            return ordered
         return out
 
     def context_groups(self) -> Dict[str, List[PanelItem]]:
         state = self.resolver.current()
+        favs = self.favorite_ids()
         out: Dict[str, List[PanelItem]] = {}
         for rule_name, actions in self.resolver.actions_for(state).items():
             # 规则仅展示明确标为软件专属的动作，避免公共动作被规则重复显示。
             out[rule_name] = [PanelItem(action_id=a.get("id", ""), name=a.get("name", ""),
                                         icon=a.get("icon", "star"), group=a.get("group", rule_name),
-                                        zone="context", source=rule_name)
+                                        zone="context", source=rule_name,
+                                        favorite=a.get("id", "") in favs, kind=a.get("kind", ""))
                               for a in actions if a.get("zone") == "context"]
             if not out[rule_name]:
                 del out[rule_name]

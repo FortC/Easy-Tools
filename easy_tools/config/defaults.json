@@ -3,6 +3,8 @@
   "general": { "start_minimized": true, "close_on_click_outside": true, "close_on_action": true, "open_settings_on_start": false, "language": "zh_CN" },
   "privacy": { "exclude_from_capture": true },
   "performance": { "reduce_effects": true, "model_idle_minutes": 5 },
+  "clipboard_history": { "enabled": true, "max_items": 60, "ignore_processes": [] },
+  "updates": { "channel": "stable", "auto_check": true },
   "reminders": [],
   "question_banks": [],
   "llm": { "enabled": true, "prefer_bank_answer": true, "answer_content_only": false, "provider": "builtin", "ccswitch_app": "", "allow_cloud": false },
@@ -10,10 +12,15 @@
     "middle_button_enabled": true, "mouse_button": "middle", "tap_max_ms": 400, "drag_threshold_px": 12,
     "middle_click_mode": "swallow_tap", "drag_scroll_enabled": true, "scroll_ticks_per_pixel": 0.08,
     "notify_enabled": true,
-    "hotkeys": [ { "id": "panel", "name": "呼出面板", "combo": "ctrl+alt+q", "enabled": false } ]
+    "hotkeys": [
+      { "id": "panel", "name": "呼出面板", "combo": "ctrl+alt+q", "enabled": false },
+      { "id": "clipboard_history", "name": "剪贴板历史", "combo": "ctrl+shift+v", "enabled": false }
+    ]
   },
   "panel": {
-    "display_mode": "tabs", "group_order": ["文本输入", "快捷打开", "截图", "AI 问答", "事件链", "系统"],
+    "display_mode": "tabs",
+    "group_order": ["效率工具", "文本输入", "快捷打开", "截图", "AI 问答", "事件链", "系统"],
+    "favorites": [],
     "columns": 5, "cell_width": 88, "cell_height": 72, "max_rows": 4,
     "theme": "light", "opacity": 1.0, "show_search": true, "show_groups": true,
     "show_icon": true, "cursor_offset": 16, "flip_at_edges": true
@@ -22,11 +29,22 @@
   "text_input": { "default_mode": "paste", "speed_cps": 20, "jitter_ms": 40, "restore_clipboard": true, "paste_restore_ms": 300, "ensure_foreground": true },
 
   "actions": [
+    { "id": "quicker.clip_history", "name": "剪贴板历史", "group": "效率工具", "icon": "clipboard-list", "zone": "public", "order": 10, "kind": "clipboard.history", "params": {} },
+    { "id": "quicker.paste_plain", "name": "纯文本粘贴", "group": "效率工具", "icon": "clipboard", "zone": "public", "order": 20, "kind": "clipboard.paste_plain", "params": {} },
+    { "id": "quicker.window_topmost", "name": "窗口置顶", "group": "效率工具", "icon": "pin", "zone": "public", "order": 30, "kind": "system.window_topmost", "params": {} },
+    { "id": "quicker.snap_left", "name": "左半屏", "group": "效率工具", "icon": "layout-panel-left", "zone": "public", "order": 40, "kind": "system.window_snap", "params": { "mode": "left" } },
+    { "id": "quicker.snap_right", "name": "右半屏", "group": "效率工具", "icon": "layout-panel-right", "zone": "public", "order": 50, "kind": "system.window_snap", "params": { "mode": "right" } },
+    { "id": "quicker.window_opacity", "name": "窗口透明", "group": "效率工具", "icon": "layers", "zone": "public", "order": 60, "kind": "system.window_opacity", "params": {} },
+    { "id": "quicker.search_sel", "name": "搜选中文字", "group": "效率工具", "icon": "search", "zone": "public", "order": 70, "kind": "system.open_search", "params": { "template": "https://www.bing.com/search?q={query}" } },
+    { "id": "quicker.quick_calc", "name": "选中计算", "group": "效率工具", "icon": "calculator", "zone": "public", "order": 80, "kind": "system.quick_calc", "params": {} },
+    { "id": "quicker.media_play", "name": "播放/暂停", "group": "效率工具", "icon": "volume-2", "zone": "public", "order": 90, "kind": "system.media_control", "params": { "command": "play_pause" } },
+    { "id": "quicker.snap_center", "name": "窗口居中", "group": "效率工具", "icon": "monitor", "zone": "public", "order": 100, "kind": "system.window_snap", "params": { "mode": "center" } },
+
     { "id": "open.notepad", "name": "记事本", "group": "快捷打开", "icon": "notebook-pen", "zone": "public", "order": 10, "kind": "open.app", "params": { "target": "notepad.exe" } },
     { "id": "open.explorer", "name": "文件资源管理器", "group": "快捷打开", "icon": "folder", "zone": "public", "order": 20, "kind": "open.file", "params": { "target": "%USERPROFILE%" } },
     { "id": "open.cmd", "name": "命令提示符", "group": "快捷打开", "icon": "square-terminal", "zone": "public", "order": 30, "kind": "open.command", "params": { "command": "cmd.exe", "args": "/k", "cwd": "" } },
     { "id": "open.calc", "name": "计算器", "group": "快捷打开", "icon": "calculator", "zone": "public", "order": 40, "kind": "open.app", "params": { "target": "calc.exe" } },
-    { "id": "open.bing", "name": "必应搜索", "group": "快捷打开", "icon": "search", "zone": "public", "order": 50, "kind": "open.url", "params": { "url": "https://www.bing.com" } },
+    { "id": "open.bing", "name": "必应搜索", "group": "快捷打开", "icon": "globe", "zone": "public", "order": 50, "kind": "open.url", "params": { "url": "https://www.bing.com" } },
 
     { "id": "snip.greeting", "name": "问候语", "group": "文本输入", "icon": "message-circle", "zone": "public", "order": 10, "kind": "snippet.input", "params": { "snippet_id": "snip_greeting", "mode": "" } },
     { "id": "snip.datetime", "name": "当前日期时间", "group": "文本输入", "icon": "calendar-clock", "zone": "public", "order": 20, "kind": "snippet.input", "params": { "snippet_id": "snip_datetime", "mode": "" } },
@@ -37,9 +55,13 @@
     { "id": "chain.trim_transpose", "name": "整理框选表格", "group": "事件链", "icon": "table-2", "zone": "public", "order": 20, "kind": "chain.run", "params": { "chain_id": "chain_trim_transpose" } },
 
     { "id": "sys.settings", "name": "配置中心", "group": "系统", "icon": "settings", "zone": "public", "order": 10, "kind": "system.settings", "params": {} },
+    { "id": "sys.theme", "name": "切换深浅主题", "group": "系统", "icon": "moon", "zone": "public", "order": 15, "kind": "system.toggle_theme", "params": {} },
     { "id": "sys.reload", "name": "重载配置", "group": "系统", "icon": "refresh-cw", "zone": "public", "order": 20, "kind": "system.reload", "params": {} },
 
     { "id": "capture.region", "name": "截图提问", "group": "截图", "icon": "camera", "zone": "public", "order": 10, "kind": "screen.capture", "params": { "auto_ocr": true, "copy_image": true, "ask_question": true } },
+    { "id": "capture.pin", "name": "屏幕贴图", "group": "截图", "icon": "pin", "zone": "public", "order": 20, "kind": "screen.pin", "params": {} },
+    { "id": "capture.color", "name": "屏幕取色", "group": "截图", "icon": "pipette", "zone": "public", "order": 30, "kind": "screen.color_picker", "params": {} },
+
     { "id": "llm.ask", "name": "AI 提问", "group": "AI 问答", "icon": "bot", "zone": "public", "order": 20, "kind": "llm.ask", "params": { "use_ocr": false } },
     { "id": "llm.ocr", "name": "OCR 提问", "group": "AI 问答", "icon": "scan-text", "zone": "public", "order": 21, "kind": "llm.ask", "params": { "use_ocr": true } },
 
@@ -55,7 +77,13 @@
     { "id": "excel.thousand", "name": "加千分位", "group": "Excel 表格", "icon": "hash", "zone": "context", "order": 50, "kind": "clipboard.processor", "params": { "processor": "number.thousands_sep", "auto_paste": true } },
 
     { "id": "browser.baidu", "name": "打开百度", "group": "浏览器", "icon": "globe", "zone": "context", "order": 10, "kind": "open.url", "params": { "url": "https://www.baidu.com" } },
-    { "id": "browser.ocr", "name": "抓取界面文字", "group": "浏览器", "icon": "eye", "zone": "context", "order": 20, "kind": "ocr.copy_text", "params": {} }
+    { "id": "browser.ocr", "name": "抓取界面文字", "group": "浏览器", "icon": "eye", "zone": "context", "order": 20, "kind": "ocr.copy_text", "params": {} },
+    { "id": "browser.url_decode", "name": "URL 解码", "group": "浏览器", "icon": "link", "zone": "context", "order": 30, "kind": "clipboard.processor", "params": { "processor": "text.url_decode", "auto_paste": false } },
+
+    { "id": "dev.json_fmt", "name": "JSON 美化", "group": "开发者", "icon": "code-2", "zone": "context", "order": 10, "kind": "clipboard.processor", "params": { "processor": "text.json_format", "auto_paste": true } },
+    { "id": "dev.b64_decode", "name": "Base64 解码", "group": "开发者", "icon": "terminal", "zone": "context", "order": 20, "kind": "clipboard.processor", "params": { "processor": "text.base64_decode", "auto_paste": false } },
+    { "id": "dev.url_decode", "name": "URL 解码", "group": "开发者", "icon": "link", "zone": "context", "order": 30, "kind": "clipboard.processor", "params": { "processor": "text.url_decode", "auto_paste": false } },
+    { "id": "dev.hash", "name": "计算摘要", "group": "开发者", "icon": "hash", "zone": "context", "order": 40, "kind": "clipboard.processor", "params": { "processor": "text.hash_summary", "auto_paste": false } }
   ],
 
   "snippets": [
@@ -67,7 +95,8 @@
   "rules": [
     { "id": "rule.word", "name": "Word / WPS 文字", "order": 10, "match": "any", "processes": ["winword.exe", "wps.exe", "wpsword.exe"], "title_regex": [], "ocr_keywords": [], "action_ids": ["word.cleanup", "word.trim", "word.md_table", "word.upper"] },
     { "id": "rule.excel", "name": "Excel / WPS 表格", "order": 20, "match": "any", "processes": ["excel.exe", "et.exe", "wps.exe", "wpscloudsvr.exe"], "title_regex": [], "ocr_keywords": [], "action_ids": ["excel.no_blank", "excel.transpose", "excel.csv", "excel.dedupe", "excel.thousand"] },
-    { "id": "rule.browser", "name": "浏览器", "order": 30, "match": "any", "processes": ["chrome.exe", "msedge.exe", "firefox.exe"], "title_regex": [], "ocr_keywords": [], "action_ids": ["browser.baidu", "browser.ocr"] }
+    { "id": "rule.browser", "name": "浏览器", "order": 30, "match": "any", "processes": ["chrome.exe", "msedge.exe", "firefox.exe"], "title_regex": [], "ocr_keywords": [], "action_ids": ["browser.baidu", "browser.ocr", "browser.url_decode"] },
+    { "id": "rule.dev", "name": "开发工具 / IDE", "order": 40, "match": "any", "processes": ["code.exe", "idea64.exe", "pycharm64.exe", "webstorm64.exe", "cursor.exe", "windowsterminal.exe"], "title_regex": [], "ocr_keywords": [], "action_ids": ["dev.json_fmt", "dev.b64_decode", "dev.url_decode", "dev.hash"] }
   ],
 
   "chains": [

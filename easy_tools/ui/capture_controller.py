@@ -16,6 +16,7 @@ log = get_logger("capture.controller")
 class CaptureController(QObject):
     answer_ready = Signal(str, str, str)
     answer_at = Signal(str, str, str, QRect)
+    pin_ready = Signal(object, object)
     done = Signal(str)
 
     def __init__(self, service, before_capture=None, parent=None, mouse_pressed=None):
@@ -32,6 +33,13 @@ class CaptureController(QObject):
 
     @Slot(bool, bool, bool)
     def start(self, auto_ocr: bool, copy_image: bool, ask_question: bool) -> None:
+        self._begin((auto_ocr, copy_image, ask_question, False))
+
+    @Slot()
+    def start_pin(self) -> None:
+        self._begin((False, False, False, True))
+
+    def _begin(self, options: tuple) -> None:
         if self._pending is not None:
             return
         for overlay in self._sessions.values():
@@ -44,7 +52,7 @@ class CaptureController(QObject):
             return
         if self._before_capture:
             self._before_capture()
-        self._pending = (auto_ocr, copy_image, ask_question)
+        self._pending = options
         self._requested_at = time.monotonic()
         # Tiles run on mouse press. Wait for release before presenting another
         # mouse target, otherwise the opening click becomes selection input.
@@ -71,6 +79,7 @@ class CaptureController(QObject):
             # QObject slots give Qt an explicit GUI receiver, including when
             # the originating signal is emitted by the OCR worker thread.
             overlay.answer_ready.connect(self._answer, Qt.QueuedConnection)
+            overlay.pin_ready.connect(self._pin, Qt.QueuedConnection)
             overlay.done.connect(self._done, Qt.QueuedConnection)
             overlay.delivery_finished.connect(self._completed, Qt.QueuedConnection)
             overlay.start()
@@ -91,6 +100,10 @@ class CaptureController(QObject):
         anchor = QRect(getattr(overlay, "_selection_global", QRect()))
         self.answer_at.emit(text, answer, source, anchor)
         self.answer_ready.emit(text, answer, source)
+
+    @Slot(object, object)
+    def _pin(self, image, pos) -> None:
+        self.pin_ready.emit(image, pos)
 
     @Slot(str)
     def _done(self, message: str) -> None:

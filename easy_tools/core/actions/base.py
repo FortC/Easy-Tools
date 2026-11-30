@@ -33,6 +33,10 @@ class ActionContext:
     notify: Optional[Callable[[str, str], None]] = None  # (level, message)
     start_capture: Optional[Callable[[bool, bool, bool], None]] = None  # (auto_ocr, copy_image, ask_question)
     ask_question: Optional[Callable[[str, bool], None]] = None
+    open_clipboard_history: Optional[Callable[[], None]] = None
+    start_pin_capture: Optional[Callable[[], None]] = None
+    start_color_picker: Optional[Callable[[], None]] = None
+    toggle_theme: Optional[Callable[[], None]] = None
     cancel_event: Any = None
     target_hwnd: Optional[int] = None
     target_pid: Optional[int] = None

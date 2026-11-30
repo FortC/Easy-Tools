@@ -8,7 +8,8 @@ LABELS = {'col': '第几列', 'cols': '列序号（逗号分隔，内部从 0 �
           'sep': '分隔符', 'separator': '断行连接符', 'desc': '倒序排列',
           'ignore_case': '忽略大小写', 'start': '起始编号', 'step': '编号间隔',
           'decimals': '小数位数', 'mode': '模式', 'fmt': '日期格式', 'width': '宽度',
-          'char': '填充字符', 'delimiter': '分隔符', 'pad': '编号宽度', 'numeric': '按数值排序'}
+          'char': '填充字符', 'delimiter': '分隔符', 'pad': '编号宽度', 'numeric': '按数值排序',
+          'indent': '缩进空格数', 'sort_keys': '按键名排序', 'reverse': '倒序排列', 'drop_empty': '忽略空行'}
 
 
 class ParameterForm(QWidget):

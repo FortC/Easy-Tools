@@ -27,18 +27,23 @@ REQUIRED_SECTIONS = (
 _ENUMS = {
     ("trigger", "middle_click_mode"): {"swallow_tap", "native_passthrough"},
     ("trigger", "mouse_button"): {"middle", "x1", "x2"},
-    ("panel", "theme"): {"light"},
+    ("panel", "theme"): {"light", "dark", "system"},
     ("panel", "display_mode"): {"tabs", "scroll"},
     ("text_input", "default_mode"): {"paste", "type"},
     ("ocr", "region"): {"client", "window", "screen"},
+    ("updates", "channel"): {"stable", "beta"},
 }
 
 _ACTION_KINDS = {
     "open.app", "open.file", "open.url", "open.command", "open.explorer_select",
     "text.input", "snippet.input", "clipboard.processor",
+    "clipboard.paste_plain", "clipboard.history",
     "chain.run", "system.settings", "system.reload", "ocr.copy_text", "llm.ask",
     "system.window_min", "system.window_restore",
-    "screen.capture",
+    "system.window_topmost", "system.window_opacity", "system.window_snap",
+    "system.send_hotkey", "system.media_control", "system.open_search",
+    "system.quick_calc", "system.toggle_theme",
+    "screen.capture", "screen.pin", "screen.color_picker",
     "office.macro",
 }
 
@@ -88,8 +93,13 @@ def normalize(cfg: Dict[str, Any]) -> Dict[str, Any]:
     }:
         p.update({"columns": 5, "cell_width": 88, "cell_height": 72})
         cfg["panel"] = p
-    # Legacy dark settings are retained on disk only until normalization.
-    cfg.setdefault("panel", {})["theme"] = "light"
+    # 兼容非法 theme 取值，保留用户显式选择的 light / dark / system
+    theme_val = str(cfg.setdefault("panel", {}).get("theme") or "light").strip().lower()
+    if theme_val not in {"light", "dark", "system"}:
+        theme_val = "light"
+    cfg["panel"]["theme"] = theme_val
+    if not isinstance(cfg["panel"].get("favorites"), list):
+        cfg["panel"]["favorites"] = []
     # 老配置补发截图动作；用户已自行建过 screen.capture 则不重复
     acts = cfg.get("actions") or []
     if not any(a.get("kind") == "screen.capture" for a in acts):
@@ -138,6 +148,19 @@ def validate(cfg: Dict[str, Any]) -> List[str]:
         errs.append('离线模型空闲释放时间必须为 1～120 分钟')
     if not isinstance(performance.get('reduce_effects', True), bool):
         errs.append('减少视觉特效必须是开关值')
+
+    clip_hist = cfg.get("clipboard_history", {})
+    if isinstance(clip_hist, dict):
+        max_items = clip_hist.get("max_items", 60)
+        if not isinstance(max_items, int) or not 10 <= max_items <= 500:
+            errs.append("剪贴板历史上限必须为 10～500 条")
+        if not isinstance(clip_hist.get("enabled", True), bool):
+            errs.append("剪贴板历史开关必须为布尔值")
+
+    updates = cfg.get("updates", {})
+    if isinstance(updates, dict):
+        if not isinstance(updates.get("auto_check", True), bool):
+            errs.append("启动自动检查灰度更新必须为布尔值")
 
     for sec in REQUIRED_SECTIONS:
         if sec not in cfg:

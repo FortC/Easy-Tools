@@ -36,8 +36,8 @@ from PySide6.QtGui import QIcon
 BS = chr(92)
 
 APP_NAME = "Easy-Tools"
-VERSION = "0.4.2"
-PUBLISHER = "Easy-Tools"
+VERSION = "0.5.0"
+PUBLISHER = "Caoyuhao"
 UNINSTALL_KEY = "EasyTools"
 REG_ROOT = ("HKCU" + chr(92) + "Software" + chr(92) + "Microsoft" + chr(92)
            + "Windows" + chr(92) + "CurrentVersion" + chr(92) + "Uninstall"
